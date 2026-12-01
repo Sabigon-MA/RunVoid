@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 from systems.combat import Projectile
+from systems.collision import circle_rect_intersect
 
 
 class BossProjectile(Projectile):
@@ -36,6 +37,17 @@ class BossProjectile(Projectile):
         self.self_harm_armed = True
         owner_box = getattr(self.owner, "hurtbox", None)
         self._owner_overlap_grace = owner_box is not None and self.overlaps(owner_box)
+
+    def protect_swap_arrival(self, player) -> None:
+        grace_range = self.owner.params.get("projectile_overlap_grace_range")
+        if grace_range is None or self.done:
+            return
+        if circle_rect_intersect(self.x, self.y, self.radius, player.hurtbox):
+            self.hit_ids.add(player.uid)
+        self._owner_overlap_grace = (
+            self.traveled <= grace_range + 1e-9
+            and circle_rect_intersect(self.x, self.y, self.radius, self.owner.hurtbox)
+        )
 
     def damage_for(self, target) -> float:
         if target is self.owner:

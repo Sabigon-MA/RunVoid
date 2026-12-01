@@ -75,6 +75,7 @@ class Result:
     rows: list = field(default_factory=list)          # record=True のときの毎ステップの状態
     clicks: int = 0                                   # 交換を狙ったクリックの回数
     failed: dict = field(default_factory=dict)        # 不成立の理由ごとの回数（"miss": カーソル下に敵がいない）
+    reached_run_goal: bool = False
 
     @property
     def state(self):
@@ -85,7 +86,7 @@ def play(stage, *, policy="none", dash=True, gate_delay=0.0, gate2_delay=None, a
          jitter=0, seed=0, max_time=25.0, with_graphics=False, record=False, wall_start=None,
          wrong_first=None, start_delay=0.0, aim_sigma=0.0, retry_delay=0.0,
          from_checkpoint=False, route=None, brakes=None, gate_targets=None, rescue=True,
-         air_target=None) -> Result:
+         air_target=None, stop_at_run_goal=True, stop_at_arena=False) -> Result:
     """start_delay: 開始直後に何もしない秒数 / aim_sigma: クリック位置のずれ（正規分布の標準偏差 px、
     0 なら当たり判定の中心ちょうど）/ retry_delay: 交換が成立しなかったクリックの後、次に押すまでの秒数。
     3つとも既定値では従来どおり（物理トレースはこの既定値で記録）。
@@ -213,6 +214,13 @@ def play(stage, *, policy="none", dash=True, gate_delay=0.0, gate2_delay=None, a
             res.rows.append([round(v, 4) for v in (p.rect.x, p.rect.y, p.vx, p.vy, w.wall.front_x, w.camera.x)]
                             + [int(p.on_ground), p.hp, w.teleport.count]
                             + [[e.enemy_id, round(e.x, 4), round(e.foot_y, 4)] for e in w.enemies])
+        milestone = getattr(stage, "run_goal_x", None)
+        if milestone is not None and p.rect.right >= milestone:
+            res.reached_run_goal = True
+            if stop_at_run_goal:
+                break
+        if stop_at_arena and w.arena_locked:
+            break
         if w.state != PLAYING:
             break
     return res

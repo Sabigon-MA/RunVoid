@@ -11,6 +11,8 @@ import random
 
 import pygame
 
+from stages import entrance_art, ruins_foreground
+
 import config
 from stages.background import BackgroundAssetError, BackgroundConfig, build_background
 
@@ -525,13 +527,18 @@ class TerrainRenderer:
     def __init__(self, stage, seed: int = 3):
         rng = random.Random(seed)
         rects = [r.to_rect() for r in stage.platforms]
-        self.pits = find_pits(rects, stage.world_width, stage.resolution[1])
+        run_goal_x = getattr(stage, "run_goal_x", None)
+        pit_floor = [rect for spec, rect in zip(stage.platforms, rects)
+                     if run_goal_x is None or spec.x < run_goal_x or spec.style != "underground"]
+        self.pits = find_pits(pit_floor, stage.world_width, stage.resolution[1])
         lefts = {x1 for _, x1, _ in self.pits}     # 穴の右端 = 右側の地面の左面
         rights = {x0 for x0, _, _ in self.pits}    # 穴の左端 = 左側の地面の右面
         view_h = stage.resolution[1]
         # v3.0: 縦スクロールのステージでは、城門・落とし穴を縦の範囲の下端まで描き、地中・地下の空洞も描く
         bounds = getattr(stage, "camera_bounds", None)
         self.vertical = bounds is not None
+        entrance = (self.vertical and getattr(stage, "stage_id", None) == 1 and stage.theme == "twilight_ruins"
+                    and (760, 870, 422) in self.pits)
         self.view_h = view_h
         art_bottom = int(bounds[1]) if bounds else view_h
         # 通常の地面は従来どおり（乱数の消費順も変えない）。城門・地下は別の乱数で焼き込む
@@ -541,12 +548,33 @@ class TerrainRenderer:
             if r.style == "sealed_gate":
                 continue
             if r.style == "underground":
-                self.solids.append((rect, self._bake_underground(r, under_rng)))
+                img = self._bake_underground(r, under_rng)
             else:
-                self.solids.append((rect, self._bake_ground(r, rng, rect.left in lefts, rect.right in rights)))
+                img = self._bake_ground(r, rng, rect.left in lefts, rect.right in rights)
+            if entrance and r.id in entrance_art.SOLIDS:
+                img = entrance_art.replace(img, r.id, rect.x, entrance_art.SOLIDS[r.id])
+                if r.id == "G01":
+                    art = ruins_foreground.surface(rect, r, False, False)
+                    img = ruins_foreground.outside_entrance(img, art, rect.x, left=True)
+                elif r.id == "D1":
+                    art = ruins_foreground.underground(rect, r.id)
+                    img = ruins_foreground.outside_entrance(img, art, rect.x)
+            elif entrance:
+                if r.style == "underground":
+                    img = ruins_foreground.underground(rect, r.id)
+                else:
+                    img = ruins_foreground.surface(rect, r, rect.left in lefts, rect.right in rights)
+            self.solids.append((rect, img))
         self.gates = [SealedGateArt(rect, art_bottom, _gate_floor_y(rect, rects, view_h), seed=sum(map(ord, r.id)))
                       for r, rect in zip(stage.platforms, rects) if r.style == "sealed_gate"]
         self.one_ways = [(r.to_rect(), self._bake_one_way(r, rng)) for r in stage.one_way_platforms]
+        if entrance:
+            for index, spec in enumerate(stage.one_way_platforms):
+                rect, base = self.one_ways[index]
+                if spec.id in entrance_art.BRIDGES:
+                    self.one_ways[index] = rect, entrance_art.replace(base, spec.id, rect.x)
+                else:
+                    self.one_ways[index] = rect, ruins_foreground.bridge(rect, spec.id)
         self.pit_kinds = classify_pits(rects, self.pits, view_h)
         self.pit_images = []
         for (x0, x1, top), kind in zip(self.pits, self.pit_kinds):
@@ -561,7 +589,18 @@ class TerrainRenderer:
             for r in stage.platforms:
                 if r.style == "underground" and r.y > view_h and r.w >= 200:   # 床だけ（階段・壁は除く）
                     cave = pygame.Rect(int(r.x), view_h, int(r.w), int(r.y - view_h))
-                    self.caves.append((cave, self._bake_cave(cave.w, cave.h, under_rng)))
+                    art = self._bake_cave(cave.w, cave.h, under_rng)
+                    if entrance:
+                        masonry = ruins_foreground.cave_face(cave.size, r.id)
+                        if r.id == "D1":
+                            base = pygame.Surface(cave.size, pygame.SRCALPHA)
+                            base.blit(art, (0, 0))
+                            art = ruins_foreground.outside_entrance(base, masonry, cave.x)
+                        else:
+                            art = masonry
+                    self.caves.append((cave, art))
+        if entrance:
+            self.caves.append(entrance_art.cave(view_h))
         self.goal_x = stage.goal_x
         self.time = 0.0
         # v2.5: チェックポイントの目印（描画のみ）。状態は World が set_checkpoint_lit で知らせる
@@ -570,12 +609,22 @@ class TerrainRenderer:
         if cp is not None:
             floor = min((r.top for r in rects if r.left <= cp.x < r.right), default=cp.y + 40)
             self.checkpoint = CheckpointMarker(cp.x, floor, seed=sum(map(ord, cp.id)))
+        self.extra_checkpoints = {
+            cp: CheckpointMarker(cp.x, cp.y + config.PLAYER_SIZE[1], seed=sum(map(ord, cp.id)))
+            for cp in getattr(stage, "extra_checkpoints", ())
+        }
+        self.extra_checkpoint_ignited = {}
         self.checkpoint_lit = False
         self.checkpoint_age = 1e9      # 起動からの経過秒（起動の演出用）
 
     def set_checkpoint_lit(self, flash: bool = True) -> None:
         self.checkpoint_lit = True
         self.checkpoint_age = 0.0 if flash else 1e9
+
+    def light_extra_checkpoints(self, left_x: float, flash: bool = True) -> None:
+        for cp in self.extra_checkpoints:
+            if cp.x <= left_x and cp not in self.extra_checkpoint_ignited:
+                self.extra_checkpoint_ignited[cp] = self.time if flash else -1e9
 
     @staticmethod
     def _bake_pit(w: int, h: int, glow_h: int | None = None) -> pygame.Surface:
@@ -773,6 +822,11 @@ class TerrainRenderer:
         # 起動の演出（光の柱・輪）が目印より広がる分、判定を左右に 40px 広げる
         if cpm is not None and view.colliderect(pygame.Rect(cpm.origin[0] - 40, cpm.origin[1], cpm.W + 80, cpm.H)):
             cpm.draw(surface, camera, self.time, self.checkpoint_lit, self.checkpoint_age)
+        for cp, marker in self.extra_checkpoints.items():
+            if camera.view_rect.left - 80 <= cp.x <= camera.view_rect.right + 80:
+                lit = cp in self.extra_checkpoint_ignited
+                marker.draw(surface, camera, self.time, lit,
+                            self.time - self.extra_checkpoint_ignited.get(cp, -1e9))
         for gate in self.gates:
             if view.colliderect(gate.rect):
                 gate.draw(surface, camera, self.time)

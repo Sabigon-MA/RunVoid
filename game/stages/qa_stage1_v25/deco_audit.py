@@ -6,7 +6,7 @@
 近景装飾は地形より奥（地形の前に描く背景の一部）で、factor 0.75 で動くため、カメラ位置によって地形との重なりが変わる。
 地形の当たり判定とは無関係（描画のみ）。穴の内部（y≥422）は穴の絵が不透明に覆うので、影響があるのは y<422 だけ。
 
-指標（カメラ x を 0〜2400 で 8px おきに動かして測る）:
+指標（カメラ x を 0 から右端まで 8px おきに動かして測る）:
   輪郭の消失率: 地形の輪郭の外側1〜3px（空気側）と内側1〜3px（地形側）の明るさの差が 18 未満の画素の割合。
                装飾あり／なしの差 = 装飾が輪郭を見えにくくした分
     - 穴の縁: 穴の左右の地面の角（上面と、穴に面した側面の上部 0〜24px）
@@ -119,7 +119,7 @@ def feature_screen_x(name):
 
 results = {k: [] for k in EDGES}
 mouths = {f"穴 {x0}-{x1}": [] for x0, x1, _ in terrain.pits}
-for cx in range(0, 2401, 8):
+for cx in range(0, int(stage.world_width - stage.resolution[0]) + 1, 8):
     s1 = s0 = al = None
     for name, pairs in EDGES.items():
         fx0, fx1 = feature_screen_x(name)

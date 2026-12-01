@@ -77,6 +77,11 @@ class Terrain:
     def solids_near(self, rect) -> list[pygame.FRect]:
         return self._solid_grid.query(rect)
 
+    def set_barriers(self, barriers) -> None:
+        self._solid_grid = SpatialGrid(self._solid_grid.cell_size)
+        for rect in (*self.solids, *barriers):
+            self._solid_grid.insert(rect)
+
     def one_ways_near(self, rect) -> list[pygame.FRect]:
         return self._one_way_grid.query(rect)
 

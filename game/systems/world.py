@@ -15,6 +15,7 @@ import pygame
 import config
 from enemies import create_enemy
 from player import create_protagonist
+from stages.loader import CheckpointDef
 from stages.renderer import TerrainRenderer, make_background
 from systems.camera import Camera
 from systems.chasing_wall import ChasingWall
@@ -28,12 +29,12 @@ PLAYING, DEAD, CLEAR = "playing", "dead", "clear"
 
 
 class World:
-    def __init__(self, stage, with_graphics: bool = True, from_checkpoint: bool = False):
+    def __init__(self, stage, with_graphics: bool = True, from_checkpoint: bool | CheckpointDef = False):
         self.stage = stage
         self.with_graphics = with_graphics
         # チェックポイントから始めるか（出現位置と追跡壁の開始位置だけが変わる。それ以外は最初の状態）
-        self.from_checkpoint = from_checkpoint and getattr(stage, "checkpoint", None) is not None
-        spawn, wall = stage.start(self.from_checkpoint) if hasattr(stage, "start") else (stage.spawn, stage.wall)
+        self.from_checkpoint = bool(from_checkpoint and getattr(stage, "checkpoint", None) is not None)
+        spawn, wall = stage.start(from_checkpoint) if hasattr(stage, "start") else (stage.spawn, stage.wall)
         view_w, view_h = stage.resolution
         self.terrain = Terrain([r.to_rect() for r in stage.platforms],
                                [r.to_rect() for r in stage.one_way_platforms])
@@ -52,6 +53,13 @@ class World:
         self.contact_grace = 0.0      # テレポート直後の本体接触ダメージ無効時間
         self.required_bosses = {e for e in self.enemies if getattr(e, "is_boss", False)}
         self.active_boss = None
+        self.arena_boss = next((e for e in self.enemies if hasattr(e, "arena_view")), None)
+        self.arena_locked = False
+        self.escape_open = False
+        self.defeat_remaining = 0.0
+        self.barrier_collapse_remaining = 0.0
+        if self.arena_boss:
+            self.terrain.set_barriers(self.arena_boss.exit_barriers)
         self.wall_halted = False      # 最終ボス撃破で True（以後は二度と動かない）
         self.elapsed = 0.0
         self.max_x = self.player.rect.x
@@ -67,6 +75,7 @@ class World:
         self.checkpoint_lit = self.passed_checkpoint
         if self.checkpoint_lit and self.terrain_renderer:
             self.terrain_renderer.set_checkpoint_lit(flash=False)
+            self.terrain_renderer.light_extra_checkpoints(self.max_x, flash=False)
 
     # ------------------------------------------------------------------
     @property
@@ -76,8 +85,19 @@ class World:
     @property
     def passed_checkpoint(self) -> bool:
         """このプレイでチェックポイントの位置を越えたか（越えてから死ぬと、次からチェックポイントで再開）。"""
-        cp = getattr(self.stage, "checkpoint", None)
-        return cp is not None and self.max_x >= cp.x
+        return self.latest_checkpoint is not None
+
+    @property
+    def latest_checkpoint(self):
+        return next((cp for cp in reversed(getattr(self.stage, "checkpoints", ()))
+                     if self.max_x >= cp.x), None)
+
+    def allows_teleport(self, target) -> bool:
+        if self.arena_boss is None or self.escape_open:
+            return True
+        if self.arena_locked:
+            return target is self.active_boss and target.alive
+        return target is not self.arena_boss and target.body_rect.left < self.arena_boss.arena_view[0]
 
     @property
     def wall_on_screen(self) -> bool:
@@ -97,7 +117,8 @@ class World:
     def _update_mouse(self, inp) -> None:
         self.mouse_screen = inp.mouse_pos
         self.mouse_world = self.camera.to_world(*inp.mouse_pos)
-        self.hover_target = find_target(self.enemies, self.camera, self.mouse_world)
+        candidates = [e for e in self.enemies if self.allows_teleport(e)]
+        self.hover_target = find_target(candidates, self.camera, self.mouse_world)
 
     # ------------------------------------------------------------------
     def update(self, dt: float, inp) -> bool:
@@ -135,12 +156,15 @@ class World:
             self.checkpoint_lit = True
             if self.terrain_renderer:
                 self.terrain_renderer.set_checkpoint_lit(flash=True)
+        if self.terrain_renderer and self.terrain_renderer.extra_checkpoints:
+            self.terrain_renderer.light_extra_checkpoints(self.max_x)
 
         for enemy in self.enemies:
             if enemy.alive and self._active_enemy(enemy):
                 enemy.update(dt, self)
 
         self.wall.update(dt)
+        self._update_escape(dt)
 
         self.combat.update(dt, self.terrain,
                            {"enemy": self.enemies, "player": [player]},
@@ -155,7 +179,7 @@ class World:
         # テレポート直後は交換と同時の接触ダメージを防ぐため本体接触だけ無効
         if self.contact_grace <= 0:
             for enemy in self.enemies:
-                if enemy.alive and enemy.body_rect.colliderect(player.rect):
+                if enemy.alive and enemy.contact_damage > 0 and enemy.body_rect.colliderect(player.rect):
                     if player.receive_contact(enemy.contact_damage):
                         self.effects.burst(player.rect.centerx, player.rect.centery,
                                            (200, 30, 40), 8, 160, 0.35)
@@ -179,13 +203,17 @@ class World:
             return True
         bosses_defeated = bool(self.required_bosses) and all(
             b.death_processed and b.death_cause == "attack" for b in self.required_bosses)
-        if bosses_defeated or (not self.required_bosses and player.rect.right >= self.stage.goal_x):
+        at_goal = player.rect.right >= self.stage.goal_x
+        cleared = (self.escape_open and bosses_defeated and at_goal if self.arena_boss
+                   else bosses_defeated or (not self.required_bosses and at_goal))
+        if cleared:
             self.state = CLEAR
             player.vx = 0
             return True
 
         # 4. カメラ・演出
-        self.camera.follow(player.rect, dt, grounded=player.on_ground)
+        if not self.arena_locked:
+            self.camera.follow(player.rect, dt, grounded=player.on_ground)
         self.effects.update(dt)
         if self.background:
             self.background.update(dt)
@@ -204,9 +232,13 @@ class World:
                                      config.COLORS["teleport"])
         # v2.3: カメラがこれから動く量に応じた流線と、到着位置へのロケーター（描画のみ）
         cam = self.camera
-        shift = min(max(cam.target_for(self.player.rect), 0.0), cam.max_x) - cam.x
-        self.effects.teleport_camera_cue(shift, cam.view_w, cam.view_h)
+        if not self.arena_locked:
+            shift = min(max(cam.target_for(self.player.rect), 0.0), cam.max_x) - cam.x
+            self.effects.teleport_camera_cue(shift, cam.view_w, cam.view_h)
         self.effects.locator(self.player, config.COLORS["teleport"])
+        self.hover_target = None
+        if self.arena_locked:
+            return
         # 大きく移動しても主人公が画面外に消えないよう、カメラを速やかに追従させる
         # （画面端の margin 内へは即座に寄せ、残りは高速スムーズ追従）
         self.camera.boost()
@@ -224,10 +256,38 @@ class World:
         """ボス戦開始: 追跡壁を停止する。"""
         self.active_boss = boss
         self.wall.paused = True
+        if boss is self.arena_boss:
+            self.arena_locked = True
+            self.terrain.set_barriers(boss.arena_barriers)
+            self.camera.x, self.camera.y = boss.arena_view
+            self.camera.boost_timer = 0.0
+            self.mouse_world = self.camera.to_world(*self.mouse_screen)
+            self.hover_target = None
+
+    def _update_escape(self, dt: float) -> None:
+        self.barrier_collapse_remaining = max(0.0, self.barrier_collapse_remaining - dt)
+        if self.defeat_remaining <= 0:
+            return
+        self.defeat_remaining = max(0.0, self.defeat_remaining - dt)
+        if self.defeat_remaining > 1e-9:
+            return
+        self.defeat_remaining = 0.0
+        self.arena_locked = False
+        self.escape_open = True
+        self.barrier_collapse_remaining = 0.5
+        self.terrain.set_barriers(())
+        self.camera.anchor_y = self.player.rect.bottom
+        self.wall.segments[0].front_x = max(self.wall.front_x, self.player.rect.left - 640)
+        self.wall.base_speed = 300
+        self.wall.speed_multiplier = 1.0
+        self.wall.paused = False
 
     def _on_boss_defeated(self, boss) -> None:
         if self.active_boss is boss:
             self.active_boss = None
+        if boss is self.arena_boss:
+            self.defeat_remaining = 1.6
+            return
         if boss.stops_wall_permanently:
             self.wall_halted = True   # 壁発生源の破壊: 以後は完全停止
             self.wall.paused = True
@@ -244,6 +304,8 @@ class World:
         self.hitstop_frames = max(self.hitstop_frames, attack.hitstop_frames)
         self.effects.burst(cx, cy, (190, 110, 240), 8, 160, 0.25)
         self.effects.ring(cx, cy)
+        if target is self.arena_boss:
+            target.on_self_hit(self)
         if killed:
             self.kill_enemy(target, "attack")
 
@@ -280,7 +342,7 @@ class World:
         ready = self.teleport.ready
         col = config.COLORS["teleport"] if ready else config.COLORS["teleport_dim"]
         for enemy in self.enemies:
-            if not is_targetable(enemy, cam):
+            if not self.allows_teleport(enemy) or not is_targetable(enemy, cam):
                 continue
             box = enemy.hurtbox
             x = round(box.centerx - cam.x)
@@ -299,6 +361,9 @@ class World:
         if self.terrain_renderer:
             self.terrain_renderer.draw(surface, cam)
         self.effects.draw_screen_cues(surface)
+        if self.arena_boss is not None and hasattr(self.arena_boss, "draw_arena"):
+            # 闘技場の浮島と攻撃予告（本体より奥）
+            self.arena_boss.draw_arena(surface, cam)
         for enemy in self.enemies:
             if cam.is_visible(enemy.body_rect, 40):
                 enemy.draw(surface, cam)

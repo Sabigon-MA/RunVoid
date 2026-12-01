@@ -100,9 +100,9 @@ class LoaderTests(unittest.TestCase):
     def test_v3_values(self):
         self.assertEqual(V3.camera_bounds, (-180.0, 880.0))
         self.assertEqual(V3.kill_y, 944.0)
-        self.assertEqual((V3.goal_x, V3.world_width), (3200.0, 3360.0))
+        self.assertEqual((V3.run_goal_x, V3.goal_x, V3.world_width), (3200, 5760, 5840))
         self.assertEqual(V3.checkpoint.x, 1560.0)
-        self.assertEqual({e.type for e in V3.enemies}, {"shadow_crawler", "shadow_flier"})
+        self.assertEqual({e.type for e in V3.enemies}, {"shadow_crawler", "shadow_flier", "stage1_boss"})
 
     def test_bounds_validation(self):
         for bounds, kill in (({"top": 0, "bottom": 400}, None), ({"top": 100, "bottom": 900}, None),
@@ -163,7 +163,10 @@ class PitPatternTests(unittest.TestCase):
 
     def test_classification(self):
         got = {(x0, x1): k for (x0, x1, _), k in zip(self.r.pits, self.r.pit_kinds)}
-        self.assertEqual(got, {(760, 870): PIT_ENTRANCE, (1300, 1450): PIT_ENTRANCE, (2900, 2980): PIT_DEATH})
+        self.assertEqual(got, {(760, 870): PIT_ENTRANCE, (1300, 1450): PIT_ENTRANCE,
+                               (2900, 2980): PIT_DEATH, (3820, 4020): PIT_ENTRANCE,
+                               (4800, 4960): PIT_ENTRANCE, (5070, 5200): PIT_ENTRANCE,
+                               (5320, 5400): PIT_DEATH})
 
     def test_entrance_and_death_pit_look_different(self):
         """入口は底が青緑、落とし穴は底が赤。"""
@@ -240,11 +243,12 @@ class RouteTests(unittest.TestCase):
                 self.assertEqual((r.state, r.world.death_cause), (DEAD, "wall"), (name, dash))
                 self.assertLess(r.world.player.rect.right, _plat(V3, "GATE1").x + 1, (name, dash))
 
-    def test_every_route_clears_with_required_swaps(self):
+    def test_every_route_reaches_run_goal_with_required_swaps(self):
         for name, kw in ROUTES.items():
             for dash in (False, True):
                 r = bot.play(V3, policy="required", dash=dash, gate_delay=1.0, **kw)
-                self.assertEqual(r.state, CLEAR, (name, dash))
+                self.assertTrue(r.reached_run_goal, (name, dash))
+                self.assertEqual(r.state, PLAYING)
                 self.assertEqual(len(r.swaps), 2, (name, dash))
 
     def test_wall_distance_at_gate1_is_fair(self):
@@ -266,7 +270,8 @@ class RouteTests(unittest.TestCase):
         """
         for name, kw in ROUTES.items():
             for dash in (False, True):
-                ok = sum(bot.play(V3, policy="required", dash=dash, gate_delay=1.0, jitter=20, seed=s, **kw).state == CLEAR
+                ok = sum(bot.play(V3, policy="required", dash=dash, gate_delay=1.0,
+                                  jitter=20, seed=s, **kw).reached_run_goal
                          for s in range(30))
                 if name == "upper" and not dash:
                     self.assertGreaterEqual(ok, 24, (name, dash))
@@ -277,7 +282,7 @@ class RouteTests(unittest.TestCase):
         r = bot.play(V3, policy="required", dash=False, route=UNDER, rescue=False, record=True)
         ys = [row[1] + config.PLAYER_SIZE[1] for row in r.rows]
         self.assertTrue(any(y >= 742 - 1 for y in ys))                    # 地下 D1 を通った
-        self.assertEqual(r.state, CLEAR)
+        self.assertTrue(r.reached_run_goal)
 
     def test_upper_route_uses_upper_layer(self):
         r = bot.play(V3, policy="required", dash=False, record=True, **ROUTES["upper"])
