@@ -10,6 +10,10 @@ ENEMY_TYPES = {
 
 
 def create_enemy(enemy_def) -> Enemy:
+    if enemy_def.type == "stage1_boss":
+        from bosses.stage1 import Stage1Boss
+
+        return Stage1Boss(enemy_def.x, enemy_def.foot_y, enemy_def.id)
     cls = ENEMY_TYPES.get(enemy_def.type)
     if cls is None:
         raise ValueError(f"未知の敵タイプ: {enemy_def.type}")

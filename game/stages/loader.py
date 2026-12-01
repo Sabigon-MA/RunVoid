@@ -85,23 +85,30 @@ class StageData:
     checkpoint: CheckpointDef | None = None
     # v3.0: カメラが縦に動ける範囲 (top, bottom)（ワールド座標）。None は縦スクロールなし（y=0 に固定）
     camera_bounds: tuple[float, float] | None = None
+    extra_checkpoints: tuple[CheckpointDef, ...] = ()
+    run_goal_x: float | None = None
+
+    @property
+    def checkpoints(self) -> tuple[CheckpointDef, ...]:
+        first = (self.checkpoint,) if self.checkpoint else ()
+        return first + self.extra_checkpoints
 
     @property
     def vertical(self) -> bool:
         return self.camera_bounds is not None
 
-    def start(self, from_checkpoint: bool = False) -> tuple[tuple[float, float], WallDef]:
+    def start(self, from_checkpoint: bool | CheckpointDef = False) -> tuple[tuple[float, float], WallDef]:
         """開始時の (出現位置, 追跡壁)。from_checkpoint でもチェックポイントが無ければ通常の開始。"""
-        cp = self.checkpoint
+        cp = self.checkpoint if isinstance(from_checkpoint, bool) else from_checkpoint
         if not from_checkpoint or cp is None:
             return self.spawn, self.wall
         return (cp.x, cp.y), replace(self.wall, start_x=cp.x - cp.wall_gap)
 
 
-def _parse_checkpoint(raw, world_width: float, goal_x: float) -> CheckpointDef | None:
-    if raw is None:
-        return None
+def _parse_checkpoint(raw, world_width: float, goal_x: float) -> CheckpointDef:
     w = "checkpoint"
+    if not isinstance(raw, dict):
+        raise StageFormatError(f"{w}: expected an object")
     cp = CheckpointDef(str(raw.get("id", "CP")), float(_require(raw, "x", w)), float(_require(raw, "y", w)),
                        float(_require(raw, "wall_gap", w)))
     if not 0 <= cp.x < min(world_width, goal_x):
@@ -170,6 +177,24 @@ def parse_stage(data: dict) -> StageData:
         background = parse_background(data.get("background"))
     except BackgroundConfigError as exc:
         raise StageFormatError(str(exc)) from exc
+    raw_checkpoints = data.get("checkpoints", [])
+    if not isinstance(raw_checkpoints, list):
+        raise StageFormatError("checkpoints must be an array")
+    checkpoints = tuple(_parse_checkpoint(item, world_width, goal_x)
+                        for item in raw_checkpoints)
+    legacy = data.get("checkpoint")
+    checkpoint = _parse_checkpoint(legacy, world_width, goal_x) if legacy is not None else None
+    if checkpoint is None and checkpoints:
+        checkpoint, *rest = checkpoints
+        checkpoints = tuple(rest)
+    ordered = ((checkpoint,) if checkpoint else ()) + checkpoints
+    if any(a.x >= b.x for a, b in zip(ordered, ordered[1:])):
+        raise StageFormatError("checkpoints must have increasing x coordinates")
+    run_goal_x = data.get("run_goal_x")
+    if run_goal_x is not None:
+        run_goal_x = float(run_goal_x)
+        if not 0 < run_goal_x < goal_x:
+            raise StageFormatError("run_goal_x must be before goal_x")
     return StageData(
         stage_id=int(data.get("stage_id", 0)),
         name=str(data.get("name", "")),
@@ -186,7 +211,9 @@ def parse_stage(data: dict) -> StageData:
         world_width=world_width,
         kill_y=kill_y,
         background=background,
-        checkpoint=_parse_checkpoint(data.get("checkpoint"), world_width, goal_x),
+        checkpoint=checkpoint,
+        extra_checkpoints=checkpoints,
+        run_goal_x=run_goal_x,
         camera_bounds=_parse_camera_bounds(data.get("camera_bounds"), int(resolution[1]), kill_y),
     )
 

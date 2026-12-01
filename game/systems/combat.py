@@ -273,6 +273,8 @@ class CombatSystem:
         対象は uid / hurtbox / alive / can_be_hit() / take_damage(amount, source) を持つこと。
         """
         for attack in self.attacks:
+            if attack.done:
+                continue
             attack.advance(dt, terrain)
             if not attack.is_active:
                 continue

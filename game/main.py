@@ -197,7 +197,7 @@ class Game:
             if self.world.state == DEAD:
                 self.state = DEAD_SCREEN
                 if self.world.passed_checkpoint:
-                    self.checkpoint_ready = True
+                    self.checkpoint_ready = self.world.latest_checkpoint
                 self.overlay = make_death_screen(self.world, self.checkpoint_ready)
                 self._update_cursor()
             elif self.world.state == CLEAR:

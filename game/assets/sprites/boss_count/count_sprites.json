@@ -1,0 +1,393 @@
+{
+ "note": "ステージ1ボス「伯爵」。本体は右向き、anchor は足元中央（コマ内座標）。兜〜足元 120px。",
+ "body": {
+  "image": "count_body.png",
+  "anchor": [
+   120,
+   176
+  ],
+  "frames": {
+   "idle_0": [
+    0,
+    0,
+    240,
+    184
+   ],
+   "idle_1": [
+    240,
+    0,
+    240,
+    184
+   ],
+   "idle_2": [
+    480,
+    0,
+    240,
+    184
+   ],
+   "idle_3": [
+    720,
+    0,
+    240,
+    184
+   ],
+   "walk_0": [
+    960,
+    0,
+    240,
+    184
+   ],
+   "walk_1": [
+    1200,
+    0,
+    240,
+    184
+   ],
+   "walk_2": [
+    0,
+    184,
+    240,
+    184
+   ],
+   "walk_3": [
+    240,
+    184,
+    240,
+    184
+   ],
+   "walk_4": [
+    480,
+    184,
+    240,
+    184
+   ],
+   "walk_5": [
+    720,
+    184,
+    240,
+    184
+   ],
+   "step_0": [
+    960,
+    184,
+    240,
+    184
+   ],
+   "step_1": [
+    1200,
+    184,
+    240,
+    184
+   ],
+   "sweep_wind_0": [
+    0,
+    368,
+    240,
+    184
+   ],
+   "sweep_wind_1": [
+    240,
+    368,
+    240,
+    184
+   ],
+   "sweep_hit_0": [
+    480,
+    368,
+    240,
+    184
+   ],
+   "sweep_hit_1": [
+    720,
+    368,
+    240,
+    184
+   ],
+   "sweep_rec_0": [
+    960,
+    368,
+    240,
+    184
+   ],
+   "jump_crouch": [
+    1200,
+    368,
+    240,
+    184
+   ],
+   "jump_rise": [
+    0,
+    552,
+    240,
+    184
+   ],
+   "jump_slam_0": [
+    240,
+    552,
+    240,
+    184
+   ],
+   "jump_slam_1": [
+    480,
+    552,
+    240,
+    184
+   ],
+   "jump_land": [
+    720,
+    552,
+    240,
+    184
+   ],
+   "smash_wind_0": [
+    960,
+    552,
+    240,
+    184
+   ],
+   "smash_wind_1": [
+    1200,
+    552,
+    240,
+    184
+   ],
+   "smash_hit_0": [
+    0,
+    736,
+    240,
+    184
+   ],
+   "smash_hit_1": [
+    240,
+    736,
+    240,
+    184
+   ],
+   "smash_hold": [
+    480,
+    736,
+    240,
+    184
+   ],
+   "hurt": [
+    720,
+    736,
+    240,
+    184
+   ]
+  },
+  "anims": {
+   "idle": {
+    "frames": [
+     "idle_0",
+     "idle_1",
+     "idle_2",
+     "idle_3"
+    ],
+    "frame_time": 0.18
+   },
+   "walk": {
+    "frames": [
+     "walk_0",
+     "walk_1",
+     "walk_2",
+     "walk_3",
+     "walk_4",
+     "walk_5"
+    ],
+    "frame_time": 0.11
+   },
+   "step": {
+    "frames": [
+     "step_0",
+     "step_1"
+    ],
+    "frame_time": 0.1
+   },
+   "sweep_wind": {
+    "frames": [
+     "sweep_wind_0",
+     "sweep_wind_1"
+    ],
+    "frame_time": 0.2
+   },
+   "sweep_hit": {
+    "frames": [
+     "sweep_hit_0",
+     "sweep_hit_1"
+    ],
+    "frame_time": 0.07
+   },
+   "sweep_rec": {
+    "frames": [
+     "sweep_rec_0"
+    ],
+    "frame_time": 0.2
+   },
+   "jump_crouch": {
+    "frames": [
+     "jump_crouch"
+    ],
+    "frame_time": 0.2
+   },
+   "jump_rise": {
+    "frames": [
+     "jump_rise"
+    ],
+    "frame_time": 0.2
+   },
+   "jump_slam": {
+    "frames": [
+     "jump_slam_0",
+     "jump_slam_1"
+    ],
+    "frame_time": 0.08
+   },
+   "jump_land": {
+    "frames": [
+     "jump_land"
+    ],
+    "frame_time": 0.2
+   },
+   "smash_wind": {
+    "frames": [
+     "smash_wind_0",
+     "smash_wind_1"
+    ],
+    "frame_time": 0.22
+   },
+   "smash_hit": {
+    "frames": [
+     "smash_hit_0",
+     "smash_hit_1"
+    ],
+    "frame_time": 0.08
+   },
+   "smash_hold": {
+    "frames": [
+     "smash_hold"
+    ],
+    "frame_time": 0.2
+   },
+   "hurt": {
+    "frames": [
+     "hurt"
+    ],
+    "frame_time": 0.2
+   }
+  }
+ },
+ "fx": {
+  "image": "count_fx.png",
+  "frames": {
+   "aura_0": [
+    0,
+    0,
+    96,
+    140
+   ],
+   "aura_1": [
+    112,
+    0,
+    96,
+    140
+   ],
+   "aura_2": [
+    224,
+    0,
+    96,
+    140
+   ],
+   "aura_3": [
+    336,
+    0,
+    96,
+    140
+   ],
+   "shard_0": [
+    448,
+    0,
+    8,
+    8
+   ],
+   "shard_1": [
+    560,
+    0,
+    11,
+    11
+   ],
+   "shard_2": [
+    0,
+    140,
+    14,
+    14
+   ],
+   "shard_3": [
+    112,
+    140,
+    8,
+    8
+   ],
+   "shard_4": [
+    224,
+    140,
+    11,
+    11
+   ],
+   "shard_5": [
+    336,
+    140,
+    14,
+    14
+   ],
+   "island": [
+    448,
+    140,
+    112,
+    60
+   ],
+   "island_cracked": [
+    560,
+    140,
+    112,
+    60
+   ],
+   "boulder": [
+    0,
+    280,
+    68,
+    68
+   ],
+   "debris": [
+    112,
+    280,
+    22,
+    22
+   ],
+   "wave_0": [
+    224,
+    280,
+    64,
+    64
+   ],
+   "wave_1": [
+    336,
+    280,
+    64,
+    64
+   ],
+   "wave_2": [
+    448,
+    280,
+    64,
+    64
+   ]
+  },
+  "anchors": {
+   "aura": [
+    48,
+    132
+   ]
+  }
+ }
+}

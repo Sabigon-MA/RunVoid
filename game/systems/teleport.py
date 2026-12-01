@@ -129,7 +129,8 @@ class TeleportSystem:
         player = world.player
         if not self.ready:
             return TeleportResult(False, FAIL_COOLDOWN)
-        if (target is None or not player.alive or not target.can_be_teleported()
+        if (target is None or not player.alive or not world.allows_teleport(target)
+                or not target.can_be_teleported()
                 or not world.camera.view_rect.colliderect(target.hurtbox)):
             return TeleportResult(False, FAIL_INVALID)
 
@@ -159,6 +160,8 @@ class TeleportSystem:
         for attack in world.combat.attacks:
             if attack.owner is target and hasattr(attack, "on_owner_teleported"):
                 attack.on_owner_teleported()
+                if hasattr(attack, "protect_swap_arrival"):
+                    attack.protect_swap_arrival(player)
 
         self.cooldown_remaining = self.cooldown
         self.count += 1
