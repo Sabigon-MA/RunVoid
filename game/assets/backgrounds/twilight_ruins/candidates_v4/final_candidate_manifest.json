@@ -379,7 +379,13 @@
       }
      },
      "visual": "FAIL: rib lattice cut vertically at the seam (pad a>=128 starts row 390 vs source 175). Source x0 carries a ~480px-tall cut rib cross-section that the attempted low-rubble/short-rib guide did not connect. Extending existing ribs while preserving their contour, thickness and direction is permitted and is distinct from adding new architecture. This trial does not establish that all permitted local extensions are impossible; their feasibility remains unverified.",
-     "verdict": "FAIL"
+     "verdict": "FAIL",
+     "failure_classification": {
+      "measured_failure_fact": "Our chosen guide (low rubble + interrupted rib stubs only in the last 72px) did not satisfy the ~480px-tall source-edge cross-section (rows 174..654); output opaque run starts row 390 vs source 175; G3 and G4 FAIL.",
+      "tool_limitation_fact": "Built-in image_gen has no enforced mask or size parameter; context was regenerated and small new ruin forms appeared despite instructions.",
+      "mathematical_impossibility": "NOT CLAIMED. One trial with one guide design cannot prove that all permitted local extensions (existing ribs continued in same direction/thickness) are impossible.",
+      "untested_alternative": "Longer tangent continuation of the existing ribs at the same thickness, descending to the ground; whether it reads as a new landmark is unverified."
+     }
     }
    },
    "composition": "Partly improved vs v3 (no new peaked arch) but new small ruin forms -> violates no-new-architecture",
@@ -637,5 +643,11 @@
    "real 60FPS",
    "human dynamic play"
   ]
+ },
+ "doc_correction_note": {
+  "date": "2026-11-29",
+  "scope": "Documentation wording and manifest generator aligned. No art, generation or gameplay code changed; all PASS/FAIL measurements and candidate rejection preserved.",
+  "what": "Earlier wording called the L2 outer seam an inherent structural constraint conflict; corrected to: the attempted guide failed, feasibility of other permitted extensions unverified.",
+  "generator_status": "scripts/manifest_v4.py now emits the corrected wording, failure classification and this note; regeneration preserves the correction."
  }
 }
